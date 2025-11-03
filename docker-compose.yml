@@ -1,0 +1,14 @@
+services:
+  chatservice:
+    build: ./ChatService
+    ports:
+      - "5001:80"
+    container_name: signalr-chatservice
+    
+  apigateway:
+    build: ./ApiGateway
+    ports:
+      - "5005:80"
+    depends_on:
+      - chatservice
+    container_name: signalr-apigateway

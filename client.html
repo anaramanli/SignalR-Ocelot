@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SignalR + Ocelot Chat</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+    <style>
+        body { font-family: Arial; padding: 20px; }
+        input { padding: 10px; margin: 5px; width: 200px; }
+        button { padding: 10px 20px; background: #007bff; color: white; border: none; cursor: pointer; }
+        #messagesList { list-style: none; padding: 0; }
+        #messagesList li { padding: 8px; margin: 5px 0; background: #f0f0f0; border-radius: 4px; }
+        .status { padding: 10px; margin: 10px 0; border-radius: 4px; }
+        .connected { background: #d4edda; color: #155724; }
+        .disconnected { background: #f8d7da; color: #721c24; }
+    </style>
+</head>
+<body>
+    <h1>SignalR Chat (Direct to ChatService)</h1>
+    <div id="status" class="status disconnected">Disconnected</div>
+    
+    <div>
+        <input id="userInput" placeholder="Your name" value="User1" />
+        <input id="messageInput" placeholder="Message" />
+        <button onclick="sendMessage()">Send</button>
+    </div>
+    
+    <h3>Messages:</h3>
+    <ul id="messagesList"></ul>
+
+    <hr>
+    <h3>Test REST API (through Ocelot):</h3>
+    <button onclick="testAPI()">Test /api/health</button>
+    <div id="apiResult"></div>
+
+    <script>
+        // SignalR - Direct to ChatService (Port 5001)
+        const connection = new signalR.HubConnectionBuilder()
+            .withUrl("http://localhost:5001/chatHub")
+            .configureLogging(signalR.LogLevel.Information)
+            .withAutomaticReconnect()
+            .build();
+
+        connection.on("ReceiveMessage", (user, message) => {
+            const li = document.createElement("li");
+            li.textContent = `${user}: ${message}`;
+            document.getElementById("messagesList").appendChild(li);
+        });
+
+        connection.onclose(() => {
+            document.getElementById("status").textContent = "Disconnected";
+            document.getElementById("status").className = "status disconnected";
+        });
+
+        connection.onreconnecting(() => {
+            document.getElementById("status").textContent = "Reconnecting...";
+            document.getElementById("status").className = "status disconnected";
+        });
+
+        connection.onreconnected(() => {
+            document.getElementById("status").textContent = "Connected";
+            document.getElementById("status").className = "status connected";
+        });
+
+        connection.start()
+            .then(() => {
+                console.log("✅ SignalR Connected!");
+                document.getElementById("status").textContent = "Connected";
+                document.getElementById("status").className = "status connected";
+            })
+            .catch(err => {
+                console.error("❌ Connection Error:", err);
+                document.getElementById("status").textContent = "Connection Failed: " + err;
+            });
+
+        function sendMessage() {
+            const user = document.getElementById("userInput").value;
+            const message = document.getElementById("messageInput").value;
+            
+            if (message.trim() === "") return;
+            
+            connection.invoke("SendMessage", user, message)
+                .catch(err => console.error(err));
+            
+            document.getElementById("messageInput").value = "";
+        }
+
+        // REST API Test - Through Ocelot (Port 5005)
+        async function testAPI() {
+            try {
+                const response = await fetch("http://localhost:5005/api/health");
+                const data = await response.text();
+                document.getElementById("apiResult").innerHTML = 
+                    `<div class="status connected">API Response: ${data}</div>`;
+            } catch (err) {
+                document.getElementById("apiResult").innerHTML = 
+                    `<div class="status disconnected">API Error: ${err}</div>`;
+            }
+        }
+
+        // Enter key to send
+        document.getElementById("messageInput").addEventListener("keypress", (e) => {
+            if (e.key === "Enter") sendMessage();
+        });
+    </script>
+</body>
+</html>
